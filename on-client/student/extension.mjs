@@ -808,7 +808,7 @@ export function createStudentView() {
       };
 
       const errorGuidance = {
-        ON_AI_PROVISIONING_PENDING: '학생 앱 이용 권한의 발급·연결을 준비 중입니다. 담당자에게 계정 연결과 앱 권한 발급 상태를 확인해 주세요.',
+        ON_AI_PROVISIONING_PENDING: '학생 앱 이용 권한의 발급·연결을 준비 중입니다. 학생의 잘못이 아닙니다. 담당자에게 계정 연결과 앱 권한 발급 상태를 확인해 주세요.',
         ON_AI_AUTHORIZATION_CHANGED: 'AI 이용 권한이 변경되었습니다. 담당자에게 현재 권한을 확인해 주세요.',
         WB_CLCO_AUTH_REQUIRED: '앱 전용 인증을 확인할 수 없습니다. 담당자에게 계정 연결과 앱 권한을 확인해 주세요.',
         WB_CLCO_ACCESS_BLOCKED: '학생 앱의 AI 이용이 제한되어 있습니다. 운영 중지 상태와 이용 권한을 담당자에게 확인해 주세요.',
@@ -827,8 +827,8 @@ export function createStudentView() {
         ON_AI_MODEL_LIST_EMPTY: '현재 앱 권한으로 사용할 수 있는 AI 모델이 없습니다. 담당자에게 모델 허용 설정을 확인해 주세요.',
         SUBJECT_SCOPE_UNVERIFIED: '현재 로그인과 사건·프로젝트의 연결을 확인할 수 없습니다. 담당자에게 확인해 주세요.',
         ON_AI_INVALID_INPUT: 'AI 설명에 필요한 사건 근거·규칙을 확인할 수 없습니다.',
-        ON_AI_INVALID_OUTPUT: 'AI 설명의 응답 형식이나 근거 ID를 확인할 수 없습니다.',
-        EVENT_NOT_FOUND: '현재 사용자 범위의 기록에서 사건을 확인할 수 없습니다.',
+        ON_AI_INVALID_OUTPUT: 'AI 설명의 응답 형식이나 근거를 확인할 수 없습니다.',
+        EVENT_NOT_FOUND: '현재 사용자 범위의 기록에서 사건을 확인할 수 없습니다. 기록 목록을 다시 확인해 주세요.',
         AI_REQUEST_UNVERIFIED: 'AI 설명 결과를 확인할 수 없습니다. 담당자에게 연결 상태를 확인해 주세요.',
         INSUFFICIENT_EVIDENCE: 'AI 설명에 사용할 근거가 부족합니다.',
         UNKNOWN_EVIDENCE: 'AI가 제시한 근거 ID를 현재 기록에서 찾을 수 없습니다.',
