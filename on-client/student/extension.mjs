@@ -802,7 +802,7 @@ export function createStudentView() {
       const status = explanation?.status;
       appendText('h3', 'AI 사건 설명');
 
-      if (!event) {
+      if (!event && status !== 'error') {
         appendText('p', '보안 기록에서 기록을 먼저 고르세요.');
         return root;
       }
@@ -826,7 +826,7 @@ export function createStudentView() {
         appendText('h4', 'AI 설명(참고용)');
         appendText('p', `사건 ID: ${eventId}`);
         appendText('p', summary);
-        if (typeof checkedAt === 'string' && checkedAt.trim() && !containsSecret(checkedAt)) {
+        if (typeof checkedAt === 'string' && /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(checkedAt) && Number.isFinite(Date.parse(checkedAt)) && !containsSecret(checkedAt)) {
           appendText('p', `확인 시각: ${checkedAt}`);
         }
         appendText('p', '이 내용은 선택한 기록에 대한 AI 해석입니다. 사실 판단은 원본 근거와 기록 상태를 기준으로 하세요.');
