@@ -469,20 +469,20 @@ export function createStudentView() {
       };
       const displayValue = (value, fallback = '확인 불가') =>
         value == null || String(value).trim() === '' ? fallback : String(value);
-      const secretPattern = /(?:Bearer\\s+\\S+|sk-(?:proj-|ant-|svcacct-)?[A-Za-z0-9_-]{8,}|(?:api[_ -]?key|authorization|password|비밀번호|token|토큰)\\s*[:=]\\s*\\S+)/i;
+      const secretPattern = /(?:Bearer\s+\S+|sk-(?:proj-|ant-|svcacct-)?[A-Za-z0-9_-]{8,}|(?:api[_ -]?key|authorization|password|비밀번호|token|토큰)\s*[:=]\s*\S+)/i;
       const safeMessage = (value) => {
         if (typeof value !== 'string' || value.trim() === '') return '세부 오류 정보가 없습니다.';
         return value
-          .replace(/Bearer\\s+\\S+/gi, 'Bearer [비밀값 숨김]')
-          .replace(/\\bsk-(?:proj-|ant-|svcacct-)?[A-Za-z0-9_-]{8,}\\b/gi, '[비밀값 숨김]')
-          .replace(/((?:api[_ -]?key|authorization|password|비밀번호|token|토큰)\\s*[:=]\\s*)\\S+/gi, '$1[비밀값 숨김]')
+          .replace(/Bearer\s+\S+/gi, 'Bearer [비밀값 숨김]')
+          .replace(/\bsk-(?:proj-|ant-|svcacct-)?[A-Za-z0-9_-]{8,}\b/gi, '[비밀값 숨김]')
+          .replace(/((?:api[_ -]?key|authorization|password|비밀번호|token|토큰)\s*[:=]\s*)\S+/gi, '$1[비밀값 숨김]')
           .slice(0, 500);
       };
       const safeField = (value) => {
         if (typeof value !== 'string' || value.trim() === '' || value.length > 200 || secretPattern.test(value)) {
           return '확인 불가';
         }
-        return value.replace(/[\\u0000-\\u001f\\u007f]/g, '');
+        return value.replace(/[\u0000-\u001f\u007f]/g, '');
       };
       const modeLabels = {
         connected: '연결됨',
@@ -520,9 +520,10 @@ export function createStudentView() {
           const code = resource.error?.code;
           const timeoutCodes = ['REQUEST_TIMEOUT', 'ENGINE_TIMEOUT', 'TIMEOUT', 'ETIMEDOUT', 'WB_CLCO_TIMEOUT'];
           const message = safeMessage(resource.error?.message);
+          const subject = kind === 'devices' ? '기기를' : '세션을';
           const errorText = timeoutCodes.includes(code)
-            ? `${title} 불러오기 시간 초과: ${message}`
-            : `${title}을(를) 불러오지 못했습니다: ${message}`;
+            ? title + ' 정보 불러오기 시간 초과: ' + message
+            : subject + ' 불러오지 못했습니다: ' + message;
           appendText(section, 'p', errorText);
           appendText(section, 'p', '다시 시도는 위쪽 다시 불러오기 버튼을 직접 누르세요');
         } else if (resource.status === 'ok') {
@@ -568,9 +569,7 @@ export function createStudentView() {
         const list = document.createElement('ul');
         notifications.forEach((notification) => {
           const item = document.createElement('li');
-          const resource = safeField(String(notification?.resource ?? '')) === '확인 불가'
-            ? '확인 불가'
-            : String(notification.resource);
+          const resource = safeField(String(notification?.resource ?? ''));
           const rawCode = typeof notification?.code === 'string' ? notification.code : '';
           const code = /^[A-Za-z0-9_.:-]{1,80}$/.test(rawCode) && !secretPattern.test(rawCode)
             ? rawCode
@@ -607,17 +606,21 @@ export function createStudentView() {
       } else if (diagnostics.status === 'ok' && diagnostics.data && typeof diagnostics.data === 'object' && !Array.isArray(diagnostics.data)) {
         const data = diagnostics.data;
         const engine = data.engine && typeof data.engine === 'object' ? data.engine : {};
-        copyPayload = {
-          requestId: safeField(data.requestId),
-          component: safeField(data.component),
-          version: safeField(data.version),
-          checkedAt: safeField(data.checkedAt),
-          engine: {
-            mode: safeField(engine.mode),
-            code: safeField(engine.code),
-          },
-        };
-
+        const hasDiagnosticData = [data.requestId, data.component, data.version, data.checkedAt, engine.mode, engine.code]
+          .some((value) => typeof value === 'string' && value.trim() !== '');
+        if (!hasDiagnosticData) {
+          appendText(diagnosticsSection, 'p', '도움정보가 없습니다.');
+        } else {
+          copyPayload = {
+            requestId: safeField(data.requestId),
+            component: safeField(data.component),
+            version: safeField(data.version),
+            checkedAt: safeField(data.checkedAt),
+            engine: {
+              mode: safeField(engine.mode),
+              code: safeField(engine.code),
+            },
+          };
         const fields = [
           ['요청 ID', copyPayload.requestId],
           ['구성 요소', copyPayload.component],
@@ -627,6 +630,7 @@ export function createStudentView() {
           ['엔진 코드', copyPayload.engine.code],
         ];
         fields.forEach(([label, value]) => appendText(diagnosticsSection, 'p', `${label}: ${value}`));
+        }
       } else {
         appendText(diagnosticsSection, 'p', '도움정보를 확인할 수 없습니다.');
       }
@@ -645,7 +649,7 @@ export function createStudentView() {
             throw new Error('CLIPBOARD_UNAVAILABLE');
           }
           await navigator.clipboard.writeText(JSON.stringify(copyPayload, null, 2));
-          copyStatus.textContent = '안전な 도움정보를 클립보드에 복사했습니다.';
+          copyStatus.textContent = '안전한 도움정보를 클립보드에 복사했습니다.';
         } catch {
           copyStatus.textContent = '복사하지 못했습니다. 브라우저의 클립보드 권한을 확인하세요.';
         }
