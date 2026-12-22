@@ -787,13 +787,13 @@ export function createStudentView() {
         && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/.test(value);
       const containsSecret = (value) =>
         typeof value !== 'string'
-        || /(?:Bearer\\s+\\S+|sk-(?:proj-|ant-|svcacct-)?[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:api[_ -]?key|authorization|password|비밀번호|token|토큰)\\s*[:=]\\s*\\S+)/i.test(value);
+        || /(?:Bearer\s+\S+|sk-(?:proj-|ant-|svcacct-)?[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:api[_ -]?key|authorization|password|비밀번호|token|토큰)\s*[:=]\s*\S+)/i.test(value);
       const safeText = (value, maxLength = 1500) =>
         typeof value === 'string'
         && value.trim() !== ''
         && value.length <= maxLength
         && !containsSecret(value)
-        && !/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/.test(value);
+        && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value);
 
       const statusLabel = document.createElement('label');
       statusLabel.htmlFor = 'student-explanation-status';
@@ -843,14 +843,14 @@ export function createStudentView() {
       const safeErrorMessage = (value) => {
         if (typeof value !== 'string' || value.trim() === '') return '세부 오류 메시지가 없습니다.';
         return value
-          .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----/gi, '[비밀키 숨김]')
-          .replace(/((?:api[_ -]?key|authorization|password|비밀번호|token|토큰)\\s*[:=]\\s*)["']?[^\\s,;"']+/gi, '$1[비밀값 숨김]')
-          .replace(/Bearer\\s+[^\\s,;]+/gi, 'Bearer [비밀값 숨김]')
-          .replace(/\\bsk-(?:proj-|ant-|svcacct-)?[A-Za-z0-9_-]{8,}\\b/gi, '[비밀값 숨김]')
-          .replace(/\\bAIza[0-9A-Za-z_-]{20,}\\b/g, '[비밀값 숨김]')
-          .replace(/\\bAKIA[0-9A-Z]{16}\\b/g, '[비밀값 숨김]')
-          .replace(/\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\b/g, '[토큰 숨김]')
-          .replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g, ' ')
+          .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/gi, '[비밀키 숨김]')
+          .replace(/((?:api[_ -]?key|authorization|password|비밀번호|token|토큰)\s*[:=]\s*)["']?[^\s,;"']+/gi, '$1[비밀값 숨김]')
+          .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [비밀값 숨김]')
+          .replace(/\bsk-(?:proj-|ant-|svcacct-)?[A-Za-z0-9_-]{8,}\b/gi, '[비밀값 숨김]')
+          .replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, '[비밀값 숨김]')
+          .replace(/\bAKIA[0-9A-Z]{16}\b/g, '[비밀값 숨김]')
+          .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[토큰 숨김]')
+          .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ')
           .slice(0, 500);
       };
       const safeErrorCode = (value) =>
@@ -865,10 +865,10 @@ export function createStudentView() {
         if (/EXECUTED|ALREADY_EXECUT/i.test(combined)) {
           return 'AI가 조치를 이미 실행했다고 응답하여 설명 결과를 사용할 수 없습니다.';
         }
-        if (/INSUFFICIENT_EVIDENCE|NO_EVIDENCE|근거\\s*부족/i.test(combined)) {
+        if (/INSUFFICIENT_EVIDENCE|NO_EVIDENCE|근거\s*부족/i.test(combined)) {
           return '근거 부족: 설명에 필요한 근거가 없거나 충분하지 않습니다.';
         }
-        if (/WRONG_EVENT|EVENT_MISMATCH|EVENT_ID_MISMATCH|EVENT_NOT_FOUND|다른\\s*사건/i.test(combined)) {
+        if (/WRONG_EVENT|EVENT_MISMATCH|EVENT_ID_MISMATCH|EVENT_NOT_FOUND|다른\s*사건/i.test(combined)) {
           return '사건 불일치: 현재 선택한 기록과 설명의 대상 또는 근거가 일치하지 않습니다.';
         }
         if (/UNKNOWN_EVIDENCE|EVIDENCE_MISMATCH|EVIDENCE_NOT_FOUND|근거.*(불일치|찾을 수 없|없습니다)/i.test(combined)) {
@@ -1034,7 +1034,7 @@ export function createStudentView() {
       appendText(root, 'p', data.summary);
       if (
         typeof checkedAt === 'string'
-        && /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(checkedAt)
+        && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(checkedAt)
         && Number.isFinite(Date.parse(checkedAt))
         && !containsSecret(checkedAt)
       ) {
