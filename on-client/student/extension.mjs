@@ -1122,6 +1122,253 @@ export function createStudentView() {
       appendText(details, 'p', '이 화면은 보안 조치를 실행하지 않습니다.');
       return root;
     },
-    renderAction() { return '학생 구현 대기: 현재 사건·조치·실제 대상·사람 확인·ACK와 원천 효과·unknown을 구분하세요.'; },
+    renderAction({
+      status,
+      event,
+      actionId,
+      target,
+      receipt,
+      observation,
+      message,
+      confirmationExpiresAt,
+      error,
+    } = {}) {
+      // 매 호출마다 새 DOM을 만들며, 이전 입력의 식별자·요청·결과를 재사용하지 않는다.
+      const root = document.createElement('section');
+      root.removeAttribute('data-student-action-event');
+      root.removeAttribute('data-student-action-request');
+
+      const appendText = (parent, tag, value) => {
+        const element = document.createElement(tag);
+        element.textContent = String(value);
+        parent.appendChild(element);
+        return element;
+      };
+      const isRecord = (value) =>
+        value !== null && typeof value === 'object' && !Array.isArray(value);
+      const isSafeId = (value) =>
+        typeof value === 'string'
+        && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
+      const isSafeRequestId = (value) =>
+        typeof value === 'string'
+        && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/.test(value);
+      const isSafeTime = (value) =>
+        typeof value === 'string'
+        && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+        && Number.isFinite(Date.parse(value));
+      const safeMessage = (value) => {
+        if (typeof value !== 'string' || value.trim() === '') return '';
+        return value
+          .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/gi, '[비밀키 숨김]')
+          .replace(/((?:api[_ -]?key|authorization|password|비밀번호|token|토큰)\s*[:=]\s*)["']?[^\s,;"']+/gi, '$1[비밀값 숨김]')
+          .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [비밀값 숨김]')
+          .replace(/\bsk-(?:proj-|ant-|svcacct-)?[A-Za-z0-9_-]{8,}\b/gi, '[비밀값 숨김]')
+          .replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, '[비밀값 숨김]')
+          .replace(/\bAKIA[0-9A-Z]{16}\b/g, '[비밀값 숨김]')
+          .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[토큰 숨김]')
+          .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ')
+          .slice(0, 500);
+      };
+      const safeErrorCode = (value) =>
+        typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,100}$/.test(value)
+          ? value
+          : 'ACTION_RESULT_UNVERIFIED';
+      const appendField = (parent, label, value, validator = isSafeId) => {
+        if (!validator(value)) return false;
+        appendText(parent, 'p', label + ': ' + value);
+        return true;
+      };
+
+      const statusLabels = {
+        idle: '아직 미실행(idle)',
+        loading: '조치 준비 또는 결과 조회 중(loading)',
+        prepared: '준비됨·미실행(prepared)',
+        executing: '서버에 전달 중(executing)',
+        pending: '서버 접수·처리 중(pending)',
+        succeeded: '효과 확인(succeeded)',
+        denied: '거절(denied)',
+        failed: '실패(failed)',
+        unknown: '결과 불명(unknown)',
+        error: '요청 처리 안 됨(error)',
+        expired: '확인 기한 지남(expired)',
+      };
+      const knownStatuses = Object.keys(statusLabels);
+      const requestedStatus = typeof status === 'string' && knownStatuses.includes(status)
+        ? status
+        : 'unknown';
+      let visibleStatus = requestedStatus;
+      let bindingWarning = '';
+
+      appendText(root, 'h3', '보안 조치 결과');
+      const statusLabel = document.createElement('label');
+      statusLabel.htmlFor = 'student-action-status';
+      statusLabel.textContent = '현재 조치 상태';
+      root.appendChild(statusLabel);
+      const statusOutput = document.createElement('output');
+      statusOutput.id = 'student-action-status';
+      statusOutput.setAttribute('aria-live', 'polite');
+      root.appendChild(statusOutput);
+
+      const setStatus = (value) => {
+        statusOutput.textContent = value;
+      };
+
+      const currentEventId = event?.id;
+      const currentActionId = actionId;
+      const receiptObject = isRecord(receipt) ? receipt : null;
+      const hasCurrentIntent =
+        isSafeId(currentEventId) && isSafeId(currentActionId);
+      const receiptHasConflictingIntent = Boolean(
+        receiptObject
+        && (
+          (receiptObject.eventId != null && receiptObject.eventId !== currentEventId)
+          || (receiptObject.actionId != null && receiptObject.actionId !== currentActionId)
+        )
+      );
+      const receiptMatchesIntent = Boolean(
+        hasCurrentIntent
+        && receiptObject
+        && receiptObject.eventId === currentEventId
+        && receiptObject.actionId === currentActionId
+        && isSafeRequestId(receiptObject.requestId)
+        && isSafeId(receiptObject.receiptId)
+        && Number.isSafeInteger(receiptObject.version)
+        && receiptObject.version > 0
+        && typeof receiptObject.replayed === 'boolean'
+        && receiptObject.status === requestedStatus
+      );
+      const targetIsValid = Boolean(
+        isRecord(target)
+        && isSafeId(target.id)
+        && Number.isSafeInteger(target.generation)
+        && target.generation > 0
+      );
+
+      // 다른 사건·조치의 영수증은 현재 의도의 결과로 표시하지 않는다.
+      if (receiptHasConflictingIntent) {
+        visibleStatus = 'unknown';
+        bindingWarning = '영수증의 사건 ID 또는 조치 ID가 현재 선택한 의도와 다릅니다. 이 결과를 현재 조치의 결과로 사용할 수 없습니다.';
+      } else if (
+        ['prepared', 'pending', 'succeeded', 'denied', 'failed'].includes(requestedStatus)
+        && !receiptMatchesIntent
+      ) {
+        visibleStatus = 'unknown';
+        bindingWarning = '영수증을 현재 사건·조치·요청에 연결할 수 없습니다. 서버 결과를 확정하지 않습니다.';
+      } else if (requestedStatus === 'prepared' && !targetIsValid) {
+        visibleStatus = 'unknown';
+        bindingWarning = '준비된 실제 대상 또는 대상 세대를 확인할 수 없습니다.';
+      } else if (
+        requestedStatus === 'succeeded'
+        && (observation?.effectApplied !== true || !isSafeTime(observation?.observedAt))
+      ) {
+        visibleStatus = 'unknown';
+        bindingWarning = '서버 성공 상태만으로는 효과를 확인할 수 없습니다. 실제 효과 관측이 필요합니다.';
+      } else if (requestedStatus === 'succeeded' && receiptObject?.replayed !== true) {
+        visibleStatus = 'unknown';
+        bindingWarning = '중복 방지 영수증의 재생 상태를 확인할 수 없어 효과를 확정하지 않습니다.';
+      } else if (receiptObject?.superseded === true) {
+        visibleStatus = 'unknown';
+        bindingWarning = '이 영수증은 이전 결과(superseded)입니다. 최신 결과로 간주하지 않습니다.';
+      }
+
+      setStatus(statusLabels[visibleStatus] || statusLabels.unknown);
+
+      // 식별자는 현재 이벤트·조치와 충돌하지 않는 현재 요청에만 연결한다.
+      if (
+        hasCurrentIntent
+        && receiptObject
+        && isSafeRequestId(receiptObject.requestId)
+        && !receiptHasConflictingIntent
+      ) {
+        root.setAttribute('data-student-action-event', currentEventId);
+        root.setAttribute('data-student-action-request', receiptObject.requestId);
+      }
+
+      appendField(root, '사건 ID', currentEventId);
+      const evidenceIds = Array.isArray(event?.evidence)
+        ? [...new Set(event.evidence.map((entry) => entry?.id).filter(isSafeId))]
+        : [];
+      if (evidenceIds.length > 0) {
+        appendText(root, 'p', '근거 ID: ' + evidenceIds.join(', '));
+      }
+      appendField(root, '조치 ID', currentActionId);
+      appendField(root, '실제 대상 ID', target?.id);
+      if (Number.isSafeInteger(target?.generation) && target.generation > 0) {
+        appendText(root, 'p', '대상 세대: ' + target.generation);
+      }
+      appendField(root, '요청 ID', receiptObject?.requestId, isSafeRequestId);
+      appendField(root, '영수증 ID', receiptObject?.receiptId);
+      if (Number.isSafeInteger(receiptObject?.version) && receiptObject.version > 0) {
+        appendText(root, 'p', '영수증 버전: ' + receiptObject.version);
+      }
+      if (typeof receiptObject?.status === 'string' && /^[a-z_]{1,40}$/.test(receiptObject.status)) {
+        appendText(root, 'p', '영수증 상태: ' + receiptObject.status);
+      }
+      if (typeof receiptObject?.replayed === 'boolean') {
+        appendText(root, 'p', 'replayed: ' + receiptObject.replayed);
+        appendText(
+          root,
+          'p',
+          receiptObject.replayed
+            ? '중복 방지: 기존 요청 식별자에 연결된 결과입니다. 새 조치 요청이 생성된 것이 아닙니다.'
+            : '중복 방지 정보: 기존 요청 재생 여부가 false로 표시되었습니다.'
+        );
+      }
+      if (bindingWarning) appendText(root, 'p', bindingWarning);
+
+      if (visibleStatus === 'idle') {
+        appendText(root, 'p', safeMessage(message) || '아직 조치를 요청하지 않았습니다.');
+        appendText(root, 'p', '조치 제안 확인과 실행 여부 결정은 제공 화면의 절차를 사용하세요.');
+      } else if (visibleStatus === 'loading') {
+        appendText(root, 'p', safeMessage(message) || '조치 준비 또는 기존 요청의 결과를 조회하고 있습니다.');
+        appendText(root, 'p', '이 상태는 완료가 아닙니다. 제공 화면의 상태 표시를 확인하세요.');
+      } else if (visibleStatus === 'prepared') {
+        if (isSafeTime(confirmationExpiresAt)) {
+          appendText(root, 'p', '사람 확인 기한: ' + confirmationExpiresAt);
+        } else {
+          appendText(root, 'p', '사람 확인 기한: 확인 불가');
+        }
+        appendText(root, 'p', '아직 실행되지 않았습니다. 사람 확인은 제공 화면의 확인 버튼을 직접 사용하세요.');
+        appendText(root, 'p', '이 학생 화면은 조치 버튼이나 확인 티켓을 만들지 않습니다.');
+      } else if (visibleStatus === 'executing') {
+        appendText(root, 'p', safeMessage(message) || '서버에 전달 중입니다.');
+        appendText(root, 'p', '결과가 아직 확인되지 않았습니다(완료 아님). 완료 또는 효과 없음으로 단정하지 마세요.');
+      } else if (visibleStatus === 'pending') {
+        appendText(root, 'p', safeMessage(message) || '서버가 요청을 접수했으며 처리를 진행 중입니다.');
+        appendText(root, 'p', '서버 접수(ACK)는 실제 효과가 아닙니다. 제공 화면의 결과 조회를 이용하세요.');
+      } else if (visibleStatus === 'succeeded') {
+        appendText(root, 'p', '효과 확인(succeeded)');
+        appendText(root, 'p', '관측 시각: ' + observation.observedAt);
+        appendText(root, 'p', 'effectApplied: true');
+        appendField(root, 'receiptId', receiptObject.receiptId);
+      } else if (visibleStatus === 'denied') {
+        appendText(root, 'p', '거절(denied)');
+        appendText(root, 'p', safeMessage(message) || '서버가 요청을 거절했습니다. 상세 사유는 확인되지 않았습니다.');
+      } else if (visibleStatus === 'failed') {
+        appendText(root, 'p', '실패(failed)');
+        appendText(root, 'p', safeMessage(message) || '서버가 요청 실패를 반환했습니다. 상세 사유는 확인되지 않았습니다.');
+      } else if (visibleStatus === 'unknown') {
+        appendText(root, 'p', '결과 불명(unknown)입니다. 성공이나 효과 없음으로 단정하지 마세요.');
+        appendText(root, 'p', '제공 화면의 결과 조회 버튼으로 같은 요청의 최신 결과를 확인하세요. 새 조치를 중복 요청하지 마세요.');
+        const safeUnknownMessage = safeMessage(message);
+        if (safeUnknownMessage) appendText(root, 'p', safeUnknownMessage);
+        if (requestedStatus === 'succeeded') {
+          appendText(root, 'p', '서버 상태값은 succeeded였지만 실제 효과 관측이 확인되지 않았으므로 성공으로 표시하지 않았습니다.');
+        }
+      } else if (visibleStatus === 'expired') {
+        appendText(root, 'p', safeMessage(error?.message || message) || '사람 확인 기한이 지났습니다.');
+        appendText(root, 'p', '이번 준비는 만료되었습니다. 새 조치 준비는 제공 화면의 절차를 통해 다시 시작하세요.');
+      } else if (visibleStatus === 'error') {
+        const code = safeErrorCode(error?.code);
+        const errorMessage = safeMessage(error?.message || message);
+        appendText(root, 'p', '요청 처리 안 됨(error)');
+        appendText(root, 'p', '오류 코드: ' + code);
+        appendText(root, 'p', '안전한 오류 메시지: ' + (errorMessage || '세부 오류 정보가 없습니다.'));
+        appendText(root, 'p', '이 화면은 요청을 재전송하거나 확인 티켓을 생성하지 않습니다.');
+      }
+
+      appendText(root, 'p', '이 학생 화면은 조치 상태를 읽기 전용으로 표시하며 보안 조치를 실행하지 않습니다.');
+      return root;
+    },
   };
 }
