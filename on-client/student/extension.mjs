@@ -750,19 +750,19 @@ export function createStudentView() {
       } else if (status === 'error') {
         const rawMessage = typeof error?.message === 'string' ? error.message : '';
         const safeMessage = rawMessage
-          .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----/gi, '[비밀키 숨김]')
-          .replace(/Bearer\\s+[^\\s,;]+/gi, 'Bearer [비밀값 숨김]')
-          .replace(/\\bsk-(?:proj-|ant-|svcacct-)?[A-Za-z0-9_-]{8,}\\b/gi, '[비밀값 숨김]')
-          .replace(/\\bAIza[0-9A-Za-z_-]{20,}\\b/g, '[비밀값 숨김]')
-          .replace(/\\bAKIA[0-9A-Z]{16}\\b/g, '[비밀값 숨김]')
-          .replace(/\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\b/g, '[토큰 숨김]')
-          .replace(/((?:api[_ -]?key|authorization|password|비밀번호|token|토큰)\\s*[:=]\\s*)["']?[^\\s,;"']+/gi, '$1[비밀값 숨김]')
-          .replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g, ' ')
+          .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/gi, '[비밀키 숨김]')
+          .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [비밀값 숨김]')
+          .replace(/\bsk-(?:proj-|ant-|svcacct-)?[A-Za-z0-9_-]{8,}\b/gi, '[비밀값 숨김]')
+          .replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, '[비밀값 숨김]')
+          .replace(/\bAKIA[0-9A-Z]{16}\b/g, '[비밀값 숨김]')
+          .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[토큰 숨김]')
+          .replace(/((?:api[_ -]?key|authorization|password|비밀번호|token|토큰)\s*[:=]\s*)["']?[^\s,;"']+/gi, '$1[비밀값 숨김]')
+          .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ')
           .slice(0, 500);
         appendText('p', 'AI 연결 점검 실패');
-        appendText('p', `오류 코드: ${errorCode}`);
-        appendText('p', `안전한 오류 안내: ${errorGuidance[errorCode]}`);
-        appendText('p', `오류 설명(비밀값 마스킹): ${safeMessage || '세부 오류 정보가 없습니다.'}`);
+        appendText('p', '오류 코드: ' + errorCode);
+        appendText('p', '안전한 오류 안내: ' + errorGuidance[errorCode]);
+        appendText('p', '오류 설명(비밀값 마스킹): ' + (safeMessage || '세부 오류 정보가 없습니다.'));
         appendText('p', '원문 오류나 인증 비밀은 화면에 표시하지 않습니다.');
         appendText('p', '자동 재점검은 하지 않습니다. 다시 점검하려면 위쪽 현재 API 연결 점검 버튼을 직접 누르세요.');
       } else {
