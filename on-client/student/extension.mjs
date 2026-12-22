@@ -94,7 +94,7 @@ export function createStudentView() {
 
       return root;
     },
-    renderDecision({ status, data, error, appId } = {}) {
+    renderDecision({ status, mode, data, error, appId } = {}) {
       const root = document.createElement('section');
       const appendText = (tag, value) => {
         const element = document.createElement(tag);
@@ -102,14 +102,40 @@ export function createStudentView() {
         root.appendChild(element);
       };
       const displayValue = (value) =>
-        typeof value === 'string' && value.length > 0 ? value : '확인 불가';
+        typeof value === 'string' && value.trim().length > 0 ? value : '확인 불가';
+      const modeLabels = {
+        connected: '연결됨',
+        demo: '예제 데이터(demo) · 실제 연결 아님',
+        disconnected: '연결 없음',
+        unknown: '연결 상태 확인 불가',
+      };
+      const currentMode =
+        typeof mode === 'string' && Object.hasOwn(modeLabels, mode) ? mode : 'unknown';
 
-      appendText('h3', '접속 판정');
+      const heading = document.createElement('h3');
+      heading.textContent = '접속 판정';
+      root.appendChild(heading);
+
+      const label = document.createElement('label');
+      label.htmlFor = 'student-decision-status';
+      label.textContent = '판정 상태';
+      root.appendChild(label);
+
+      const statusOutput = document.createElement('output');
+      statusOutput.id = 'student-decision-status';
+      statusOutput.setAttribute('aria-live', 'polite');
+      root.appendChild(statusOutput);
+
+      const setStatus = (value) => {
+        statusOutput.textContent = value;
+      };
+
+      appendText('p', `연결 상태: ${modeLabels[currentMode]}`);
 
       if (status === 'idle') {
-        appendText('p', '앱을 골라 접속을 요청하세요');
+        setStatus('앱을 골라 접속을 요청하세요');
       } else if (status === 'loading') {
-        appendText('p', '판정 확인 중');
+        setStatus('판정 확인 중');
       } else if (status === 'ok') {
         const decisionLabels = {
           allow: '접근 허용(allow)',
@@ -117,25 +143,35 @@ export function createStudentView() {
           challenge: '추가 인증 또는 확인 필요(challenge)',
           unknown: '확인 불가(unknown)',
         };
-        const decision = Object.hasOwn(decisionLabels, data?.decision)
-          ? data.decision
-          : 'unknown';
+        const decision =
+          typeof data?.decision === 'string' && Object.hasOwn(decisionLabels, data.decision)
+            ? data.decision
+            : 'unknown';
 
-        appendText('p', `판정: ${decisionLabels[decision]}`);
+        setStatus(decisionLabels[decision]);
+
         if (decision === 'allow') {
           appendText('p', '정책상 허용이며 실제 접속 성공을 보장하지 않습니다.');
+        } else if (decision === 'deny') {
+          appendText('p', '서버 판정은 접근 거부입니다.');
         } else if (decision === 'challenge') {
           appendText('p', '이 화면은 추가 인증 또는 확인을 대신 수행하지 않습니다.');
+        } else {
+          appendText('p', '판정을 확인할 수 없습니다. 허용으로 간주하지 않습니다.');
         }
+
         appendText('p', `앱 ID: ${displayValue(data?.appId ?? appId)}`);
         appendText('p', `판정 이유: ${displayValue(data?.reason)}`);
         appendText('p', `확인 시각: ${displayValue(data?.checkedAt)}`);
       } else if (status === 'error') {
         const message = displayValue(error?.message);
+        setStatus('요청 실패');
         appendText('p', `요청 실패: ${message}`);
         appendText('p', '이것은 접근 거부 판정이 아닙니다.');
+        appendText('p', `앱 ID: ${displayValue(appId)}`);
       } else {
-        appendText('p', '확인 불가(unknown)');
+        setStatus('확인 불가(unknown)');
+        appendText('p', '판정 상태를 확인할 수 없습니다. 허용으로 간주하지 않습니다.');
       }
 
       return root;
