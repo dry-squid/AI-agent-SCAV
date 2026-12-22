@@ -663,7 +663,248 @@ export function createStudentView() {
       root.appendChild(diagnosticsSection);
       return root;
     },
-    renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },
+    renderVulnerabilities({ status, mode, data, error } = {}) {
+      // 매 호출마다 새 DOM을 반환한다. loading/error/재조회 때 이전 표가 재사용되지 않는다.
+      const root = document.createElement('section');
+      root.setAttribute('data-student-vulnerabilities', 'true');
+
+      const appendText = (parent, tag, value) => {
+        const element = document.createElement(tag);
+        element.textContent = value == null ? '' : String(value);
+        parent.appendChild(element);
+        return element;
+      };
+      const cleanText = (value, maxLength = 500) => {
+        if (typeof value !== 'string' || value.trim() === '') return '';
+        return value
+          .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ')
+          .slice(0, maxLength)
+          .trim();
+      };
+      const safeErrorMessage = (value) => {
+        if (typeof value !== 'string' || value.trim() === '') {
+          return '세부 오류 정보가 없습니다.';
+        }
+        return value
+          .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/gi, '[비밀키 숨김]')
+          .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [비밀값 숨김]')
+          .replace(/((?:api[_ -]?key|authorization|password|secret|token|비밀번호|토큰|비밀키)\s*[:=]\s*)["']?[^\s,;"']+/gi, '$1[비밀값 숨김]')
+          .replace(/[?&](?:api[_-]?key|token|secret|password|signature)=([^&\s]+)/gi, '[비밀값 숨김]')
+          .replace(/\bsk-(?:proj-|ant-|svcacct-)?[A-Za-z0-9_-]{8,}\b/gi, '[비밀값 숨김]')
+          .replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, '[비밀값 숨김]')
+          .replace(/\bAKIA[0-9A-Z]{16}\b/g, '[비밀값 숨김]')
+          .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[토큰 숨김]')
+          .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ')
+          .slice(0, 500)
+          .trim();
+      };
+      const displayValue = (value, fallback = '확인 불가') => {
+        if (typeof value === 'string') return cleanText(value, 500) || fallback;
+        if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+        if (typeof value === 'boolean') return String(value);
+        return fallback;
+      };
+      const isExactVersion = (value) =>
+        typeof value === 'string'
+        && value.length <= 100
+        && /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(value);
+      const safeCode = (value) =>
+        typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,100}$/.test(value)
+          ? value
+          : '';
+
+      const outerStatusLabels = {
+        idle: '조회 전(idle)',
+        loading: '조회 중(loading)',
+        error: '조회 실패(error)',
+        ok: '조회 응답 수신(ok)',
+      };
+      const state = Object.hasOwn(outerStatusLabels, status) ? status : 'error';
+
+      appendText(root, 'h3', '설치 패키지 취약점 조회');
+      const statusLabel = document.createElement('label');
+      statusLabel.htmlFor = 'student-vulnerabilities-status';
+      statusLabel.textContent = '조회 상태';
+      root.appendChild(statusLabel);
+
+      const statusOutput = document.createElement('output');
+      statusOutput.id = 'student-vulnerabilities-status';
+      statusOutput.setAttribute('aria-live', 'polite');
+      statusOutput.textContent = outerStatusLabels[state];
+      root.appendChild(statusOutput);
+      root.setAttribute('data-state', state);
+
+      if (mode != null && cleanText(String(mode), 80)) {
+        appendText(root, 'p', '연결 모드: ' + cleanText(String(mode), 80));
+      }
+
+      if (state === 'idle') {
+        appendText(root, 'p', '아직 조회하지 않았습니다. 조회 전(idle)');
+        appendText(root, 'p', '취약점 조회는 제공 화면의 조회 기능을 직접 실행해야 합니다.');
+        return root;
+      }
+
+      if (state === 'loading') {
+        appendText(root, 'p', 'OSV 패키지 조회 중입니다. 이전 조회 결과는 현재 결과로 표시하지 않습니다.');
+        return root;
+      }
+
+      if (state === 'error') {
+        const code = safeCode(error?.code);
+        if (code) appendText(root, 'p', '오류 코드: ' + code);
+        appendText(root, 'p', '조회 실패: ' + safeErrorMessage(error?.message));
+        appendText(root, 'p', '조회 실패는 취약점 없음이 아닙니다. 이전 결과를 현재 결과로 간주하지 마세요.');
+        appendText(root, 'p', '다시 확인하려면 제공 화면의 취약점 조회 기능을 직접 실행하세요. 자동 재조회는 하지 않습니다.');
+        return root;
+      }
+
+      const scan = data && typeof data === 'object' && !Array.isArray(data) ? data : null;
+      const scanStatusLabels = {
+        complete: '모두 조회(complete)',
+        partial: '일부 조회 실패(partial)',
+        not_checked: '아직 조회 안 함(not_checked)',
+        not_configured: '조회 준비 미완료 / 프로젝트 설정 없음(not_configured)',
+        unverifiable: 'lock 파일 확인 불가(unverifiable)',
+      };
+      const scanStatus = scan && Object.hasOwn(scanStatusLabels, scan.status)
+        ? scan.status
+        : 'unverifiable';
+
+      appendText(root, 'p', '전체 조회 상태: ' + scanStatusLabels[scanStatus]);
+      if (scanStatus === 'partial') {
+        appendText(root, 'p', '일부 패키지 조회가 실패했습니다. 이미 확인된 취약점 ID는 아래에 그대로 표시합니다.');
+      } else if (scanStatus === 'not_configured') {
+        appendText(root, 'p', '프로젝트 설정이 없어 패키지 취약점을 확인하지 않았습니다.');
+      } else if (scanStatus === 'not_checked') {
+        appendText(root, 'p', '조회 대상 패키지가 없어 아직 취약점 조회를 수행하지 않았습니다.');
+      } else if (scanStatus === 'unverifiable') {
+        appendText(root, 'p', '잠금 파일 또는 조회 결과를 검증할 수 없습니다. 취약점이 없다는 뜻이 아닙니다.');
+      }
+
+      // 전체 결과 메타데이터는 실제 입력에 존재하는 필드만 표시한다.
+      if (scan && scan.lockfileVersion != null && scan.lockfileVersion !== '') {
+        appendText(root, 'p', 'lockfileVersion: ' + displayValue(scan.lockfileVersion));
+      }
+      if (scan && scan.lockfileHash != null && scan.lockfileHash !== '') {
+        appendText(root, 'p', 'lockfileHash: ' + displayValue(scan.lockfileHash));
+      }
+      if (scan && scan.checkedAt != null && scan.checkedAt !== '') {
+        appendText(root, 'p', '전체 조회 시각: ' + displayValue(scan.checkedAt));
+      }
+
+      const packages = scan && Array.isArray(scan.packages) ? scan.packages : [];
+      if (packages.length === 0) {
+        if (scanStatus === 'complete') {
+          appendText(root, 'p', '표시할 패키지 결과가 없습니다. 이는 개별 패키지의 취약점 없음 판정과 구분됩니다.');
+        } else if (scanStatus === 'partial') {
+          appendText(root, 'p', '부분 조회 결과에 표시할 패키지가 없습니다. 전체 결과는 확인 불가입니다.');
+        } else {
+          appendText(root, 'p', '표시할 패키지 조회 결과가 없습니다.');
+        }
+        return root;
+      }
+
+      const packageStatusLabels = {
+        known_vulnerabilities: '알려진 항목 있음',
+        none_found: '조회 범위에서 알려진 항목 없음(안전 보장 아님)',
+        unverifiable: '조회 확인 불가',
+      };
+
+      const table = document.createElement('table');
+      table.setAttribute('aria-label', '설치 패키지별 취약점 조회 결과');
+      const head = document.createElement('thead');
+      const headingRow = document.createElement('tr');
+      ['패키지', '정확한 설치 버전', '조회 상태', '출처', '패키지 조회 시각', '확인된 취약점'].forEach((heading) => {
+        const cell = appendText(headingRow, 'th', heading);
+        cell.setAttribute('scope', 'col');
+      });
+      head.appendChild(headingRow);
+      table.appendChild(head);
+
+      const body = document.createElement('tbody');
+      packages.forEach((pkg) => {
+        const item = pkg && typeof pkg === 'object' && !Array.isArray(pkg) ? pkg : {};
+        const name = cleanText(item.name, 214);
+        const exactVersion = isExactVersion(item.version) ? item.version : '';
+        const findings = Array.isArray(item.vulnerabilities) ? item.vulnerabilities : [];
+        const packageStatus = Object.hasOwn(packageStatusLabels, item.status)
+          ? item.status
+          : 'unverifiable';
+
+        const row = document.createElement('tr');
+        row.setAttribute('data-student-package-name', name);
+        row.setAttribute('data-student-package-version', exactVersion);
+
+        appendText(row, 'td', name || '패키지 이름 확인 불가');
+        appendText(
+          row,
+          'td',
+          exactVersion || '정확한 설치 버전 확인 불가(범위·누락 값은 설치 버전으로 취급하지 않음)'
+        );
+
+        let packageStatusText = packageStatusLabels[packageStatus];
+        if (findings.length > 0 && (packageStatus === 'unverifiable' || scanStatus === 'partial')) {
+          packageStatusText = '일부 확인·전체 조회 확인 불가 · 확인된 취약점 ID 유지';
+        } else if (findings.length > 0 && packageStatus === 'none_found') {
+          packageStatusText = '응답 상태 불일치 · 확인된 취약점 ID 유지';
+        } else if (findings.length === 0 && packageStatus === 'known_vulnerabilities') {
+          packageStatusText = '알려진 항목 있음 · 취약점 ID 확인 불가';
+        }
+        appendText(row, 'td', packageStatusText);
+        appendText(row, 'td', displayValue(item.source));
+        appendText(row, 'td', displayValue(item.checkedAt));
+
+        const findingsCell = document.createElement('td');
+        if (findings.length === 0) {
+          appendText(findingsCell, 'p', packageStatus === 'none_found'
+            ? '조회 범위에서 확인된 취약점 ID 없음(안전 보장 아님)'
+            : '확인된 취약점 ID가 없습니다. 조회 확인 불가일 수 있습니다.');
+        } else {
+          const findingsList = document.createElement('ul');
+          findings.forEach((finding) => {
+            const entry = finding && typeof finding === 'object' && !Array.isArray(finding)
+              ? finding
+              : {};
+            const findingId = cleanText(entry.id, 160) || '취약점 ID 확인 불가';
+            const modified = displayValue(entry.modified, '수정 시각 확인 불가');
+            appendText(findingsList, 'li', findingId + ' — 수정 시각: ' + modified);
+          });
+          findingsCell.appendChild(findingsList);
+        }
+        row.appendChild(findingsCell);
+        body.appendChild(row);
+      });
+      table.appendChild(body);
+
+      const tableControls = document.createElement('div');
+      const tableLabel = document.createElement('label');
+      tableLabel.htmlFor = 'student-vulnerabilities-table-toggle';
+      tableLabel.textContent = '패키지 상세 표';
+      tableControls.appendChild(tableLabel);
+
+      const tableButton = document.createElement('button');
+      tableButton.type = 'button';
+      tableButton.id = 'student-vulnerabilities-table-toggle';
+      tableButton.textContent = '패키지 표 접기';
+      tableButton.setAttribute('aria-controls', 'student-vulnerabilities-table');
+      tableButton.setAttribute('aria-expanded', 'true');
+      table.setAttribute('id', 'student-vulnerabilities-table');
+      tableButton.addEventListener('click', () => {
+        table.hidden = !table.hidden;
+        const expanded = !table.hidden;
+        tableButton.setAttribute('aria-expanded', String(expanded));
+        tableButton.textContent = expanded ? '패키지 표 접기' : '패키지 표 펼치기';
+      });
+      tableControls.appendChild(tableButton);
+      root.appendChild(tableControls);
+      root.appendChild(table);
+
+      appendText(root, 'p', 'none_found은 OSV 조회 범위·조회 시점에서 알려진 항목을 찾지 못했다는 뜻이며, 취약점이 없거나 안전하다는 보장은 아닙니다.');
+      if (scanStatus === 'partial') {
+        appendText(root, 'p', '일부 조회 실패 상태입니다. 다시 조회하려면 제공 화면의 취약점 조회 기능을 직접 사용하세요.');
+      }
+      return root;
+    },
     renderAiConnection({ status, mode, data, error, checkedAt, explanationAccepted } = {}) {
       const root = document.createElement('section');
       const appendText = (tag, value) => {
