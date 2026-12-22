@@ -1225,12 +1225,15 @@ export function createStudentView() {
           || (receiptObject.actionId != null && receiptObject.actionId !== currentActionId)
         )
       );
-      const receiptMatchesIntent = Boolean(
+      const receiptIntentMatches = Boolean(
         hasCurrentIntent
         && receiptObject
         && receiptObject.eventId === currentEventId
         && receiptObject.actionId === currentActionId
         && isSafeRequestId(receiptObject.requestId)
+      );
+      const receiptMatchesIntent = Boolean(
+        receiptIntentMatches
         && isSafeId(receiptObject.receiptId)
         && Number.isSafeInteger(receiptObject.version)
         && receiptObject.version > 0
@@ -1259,13 +1262,10 @@ export function createStudentView() {
         bindingWarning = '준비된 실제 대상 또는 대상 세대를 확인할 수 없습니다.';
       } else if (
         requestedStatus === 'succeeded'
-        && (observation?.effectApplied !== true || !isSafeTime(observation?.observedAt))
+        && observation?.effectApplied !== true
       ) {
         visibleStatus = 'unknown';
         bindingWarning = '서버 성공 상태만으로는 효과를 확인할 수 없습니다. 실제 효과 관측이 필요합니다.';
-      } else if (requestedStatus === 'succeeded' && receiptObject?.replayed !== true) {
-        visibleStatus = 'unknown';
-        bindingWarning = '중복 방지 영수증의 재생 상태를 확인할 수 없어 효과를 확정하지 않습니다.';
       } else if (receiptObject?.superseded === true) {
         visibleStatus = 'unknown';
         bindingWarning = '이 영수증은 이전 결과(superseded)입니다. 최신 결과로 간주하지 않습니다.';
@@ -1274,12 +1274,7 @@ export function createStudentView() {
       setStatus(statusLabels[visibleStatus] || statusLabels.unknown);
 
       // 식별자는 현재 이벤트·조치와 충돌하지 않는 현재 요청에만 연결한다.
-      if (
-        hasCurrentIntent
-        && receiptObject
-        && isSafeRequestId(receiptObject.requestId)
-        && !receiptHasConflictingIntent
-      ) {
+      if (receiptIntentMatches && !receiptHasConflictingIntent) {
         root.setAttribute('data-student-action-event', currentEventId);
         root.setAttribute('data-student-action-request', receiptObject.requestId);
       }
@@ -1352,7 +1347,10 @@ export function createStudentView() {
         appendText(root, 'p', '제공 화면의 결과 조회 버튼으로 같은 요청의 최신 결과를 확인하세요. 새 조치를 중복 요청하지 마세요.');
         const safeUnknownMessage = safeMessage(message);
         if (safeUnknownMessage) appendText(root, 'p', safeUnknownMessage);
-        if (requestedStatus === 'succeeded') {
+        if (requestedStatus !== 'unknown') {
+          appendText(root, 'p', '원래 서버 상태 코드: ' + requestedStatus);
+        }
+        if (requestedStatus === 'succeeded' && observation?.effectApplied !== true) {
           appendText(root, 'p', '서버 상태값은 succeeded였지만 실제 효과 관측이 확인되지 않았으므로 성공으로 표시하지 않았습니다.');
         }
       } else if (visibleStatus === 'expired') {
