@@ -511,6 +511,9 @@ export function createStudentView() {
       const renderCollection = (title, resource, kind) => {
         const section = document.createElement('section');
         appendText(section, 'h4', title);
+        if (kind === 'sessions') {
+          appendText(section, 'p', '현재 검증된 연결 하나만 표시하며 지난 세션 목록이 아닙니다.');
+        }
 
         if (!resource || resource.status === 'idle') {
           appendText(section, 'p', `${title} 자료가 아직 요청되지 않았습니다.`);
@@ -532,9 +535,6 @@ export function createStudentView() {
           } else if (resource.data.length === 0) {
             appendText(section, 'p', kind === 'devices' ? '등록된 기기가 없음' : '현재 연결 없음');
           } else {
-            if (kind === 'sessions') {
-              appendText(section, 'p', '현재 검증된 연결 1개만 표시합니다. 지난 세션 목록이 아닙니다.');
-            }
             const list = document.createElement('ul');
             resource.data.forEach((entry) => {
               const item = document.createElement('li');
@@ -635,6 +635,11 @@ export function createStudentView() {
         appendText(diagnosticsSection, 'p', '도움정보를 확인할 수 없습니다.');
       }
 
+      appendText(
+        diagnosticsSection,
+        'p',
+        '이 정보는 도움 요청에 사용할 안전한 진단 정보입니다.'
+      );
       const copyButton = document.createElement('button');
       copyButton.type = 'button';
       copyButton.textContent = '도움정보 복사';
