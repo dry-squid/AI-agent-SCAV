@@ -1160,8 +1160,8 @@ export function createStudentView() {
         if (typeof value !== 'string' || value.trim() === '') return '';
         return value
           .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/gi, '[비밀키 숨김]')
-          .replace(/((?:api[_ -]?key|authorization|password|비밀번호|token|토큰)\s*[:=]\s*)["']?[^\s,;"']+/gi, '$1[비밀값 숨김]')
           .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [비밀값 숨김]')
+          .replace(/((?:api[_ -]?key|authorization|password|비밀번호|token|토큰)\s*[:=]\s*)["']?[^\s,;"']+/gi, '$1[비밀값 숨김]')
           .replace(/\bsk-(?:proj-|ant-|svcacct-)?[A-Za-z0-9_-]{8,}\b/gi, '[비밀값 숨김]')
           .replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, '[비밀값 숨김]')
           .replace(/\bAKIA[0-9A-Z]{16}\b/g, '[비밀값 숨김]')
@@ -1332,15 +1332,12 @@ export function createStudentView() {
         appendText(root, 'p', safeMessage(message) || '서버가 요청을 접수했으며 처리를 진행 중입니다.');
         appendText(root, 'p', '서버 접수(ACK)는 실제 효과가 아닙니다. 제공 화면의 결과 조회를 이용하세요.');
       } else if (visibleStatus === 'succeeded') {
-        appendText(root, 'p', '효과 확인(succeeded)');
         appendText(root, 'p', '관측 시각: ' + observation.observedAt);
         appendText(root, 'p', 'effectApplied: true');
         appendField(root, 'receiptId', receiptObject.receiptId);
       } else if (visibleStatus === 'denied') {
-        appendText(root, 'p', '거절(denied)');
         appendText(root, 'p', safeMessage(message) || '서버가 요청을 거절했습니다. 상세 사유는 확인되지 않았습니다.');
       } else if (visibleStatus === 'failed') {
-        appendText(root, 'p', '실패(failed)');
         appendText(root, 'p', safeMessage(message) || '서버가 요청 실패를 반환했습니다. 상세 사유는 확인되지 않았습니다.');
       } else if (visibleStatus === 'unknown') {
         appendText(root, 'p', '결과 불명(unknown)입니다. 성공이나 효과 없음으로 단정하지 마세요.');
@@ -1359,7 +1356,6 @@ export function createStudentView() {
       } else if (visibleStatus === 'error') {
         const code = safeErrorCode(error?.code);
         const errorMessage = safeMessage(error?.message || message);
-        appendText(root, 'p', '요청 처리 안 됨(error)');
         appendText(root, 'p', '오류 코드: ' + code);
         appendText(root, 'p', '안전한 오류 메시지: ' + (errorMessage || '세부 오류 정보가 없습니다.'));
         appendText(root, 'p', '이 화면은 요청을 재전송하거나 확인 티켓을 생성하지 않습니다.');
