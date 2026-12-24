@@ -268,3 +268,38 @@ main:focus { outline: none; }
   .identity dd, .kv dd { margin-bottom: 6px; }
   .art-explain { float: none; margin: 0 0 8px; }
 }
+
+
+/* 통합 관제 대시보드: 상단 4개 요약 카드 + 하단 실측 추이·보안 기록 */
+.dashboard-host { margin: 0 0 22px; min-width: 0; }
+.dashboard { display: grid; gap: 16px; min-width: 0; }
+.dashboard-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px 16px; flex-wrap: wrap; }
+.dashboard-header h2, .dashboard-header p { margin: 0; }
+.dashboard-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.dashboard-kpi, .dashboard-panel { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 15px 16px; }
+.dashboard-kpi h3 { color: var(--muted); font-size: .9rem; font-weight: 600; }
+.dashboard-kpi-value { margin: 10px 0 5px; font-size: clamp(1.25rem, 2vw, 1.75rem); line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
+.dashboard-kpi-note { color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; }
+.dashboard-kpi[data-state="measured"], .dashboard-kpi[data-state="connected"] { border-top: 3px solid var(--allow); }
+.dashboard-kpi[data-state="demo"] { border-top: 3px solid var(--challenge); }
+.dashboard-kpi[data-state="unavailable"], .dashboard-kpi[data-state="disconnected"], .dashboard-kpi[data-state="unknown"] { border-top: 3px solid var(--unknown); }
+.dashboard-bottom { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 12px; }
+.dashboard-panel h2 { margin-bottom: 6px; }
+.dashboard-panel-note { margin: 0 0 10px; color: var(--muted); font-size: .82rem; }
+.dashboard-chart { display: block; width: 100%; height: auto; min-height: 170px; }
+.dashboard-chart-grid { stroke: var(--border); stroke-width: 1; }
+.dashboard-chart-axis { fill: var(--muted); font-size: 11px; }
+.dashboard-series { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.dashboard-series-cpu { stroke: #2357c6; }
+.dashboard-series-memory { stroke: #6b3fb3; }
+.dashboard-series-disk { stroke: #b06a00; }
+.dashboard-events { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.dashboard-event { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; min-width: 0; }
+.dashboard-event-kind { display: inline-block; margin: 0 8px 4px 0; padding: 2px 8px; border-radius: 999px; background: var(--unknown-soft); color: var(--unknown); font-size: .72rem; font-weight: 700; }
+.dashboard-event-time { color: var(--muted); font-size: .75rem; }
+.dashboard-event-summary { margin: 4px 0 0; overflow-wrap: anywhere; }
+.dashboard-empty, .dashboard-chart-status { margin: 0; padding: 10px 12px; border-radius: var(--radius); background: var(--unknown-soft); color: var(--unknown); font-size: .84rem; overflow-wrap: anywhere; }
+@media (max-width: 1100px) { .dashboard-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 860px) { .dashboard-bottom { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .dashboard-kpis { grid-template-columns: minmax(0, 1fr); } .dashboard-kpi, .dashboard-panel { padding: 12px; } }
+

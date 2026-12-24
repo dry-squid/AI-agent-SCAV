@@ -28,8 +28,9 @@ export function pcMetricText(key, metric) {
   return text ? {text, note, state: 'measured'} : {text: '확인 불가', note: '응답의 값이나 단위를 확인할 수 없습니다. 정상으로 판단하지 마세요.', state: 'unavailable'};
 }
 
-export function mountPcStatus(host, {fetchImpl = globalThis.fetch?.bind(globalThis), intervalMs = 10000, timeoutMs = 10000} = {}) {
+export function mountPcStatus(host, {fetchImpl = globalThis.fetch?.bind(globalThis), intervalMs = 10000, timeoutMs = 10000, onMeasurement = () => {}} = {}) {
   const doc = host.ownerDocument, win = doc.defaultView;
+  const reportMeasurement = value => { try { onMeasurement(value); } catch { /* Dashboard display must not interrupt the PC status view. */ } };
   const make = (tag, text, cls) => {const node = doc.createElement(tag); if (text) node.textContent = text; if (cls) node.className = cls; return node;};
   const heading = make('h2', '내 PC 상태');
   const intro = make('p', '이 앱을 실행한 PC의 값을 읽습니다. 제공된 조회 기능이며 학생 구현 성취와 구분합니다. 이 결과는 AI나 외부 서버로 자동 전송하지 않습니다.', 'muted');
@@ -47,7 +48,10 @@ export function mountPcStatus(host, {fetchImpl = globalThis.fetch?.bind(globalTh
   let disposed = false, controller = null, generation = 0, timer = null;
   function stopTimer() {if (timer !== null) win.clearTimeout(timer); timer = null;}
   function next() {stopTimer(); if (!disposed && auto.checked && !doc.hidden) timer = win.setTimeout(() => {void read();}, Math.max(10000, intervalMs));}
-  function unavailable() {for (const row of rows.values()) {row.article.dataset.state = 'unavailable'; row.value.textContent = '이번 조회 확인 불가'; row.note.textContent = '이전 값을 현재 상태로 표시하지 않습니다.';}}
+  function unavailable() {
+    for (const row of rows.values()) {row.article.dataset.state = 'unavailable'; row.value.textContent = '이번 조회 확인 불가'; row.note.textContent = '이전 값을 현재 상태로 표시하지 않습니다.';}
+    reportMeasurement({status: 'unavailable'});
+  }
   async function read() {
     if (disposed || doc.hidden) return;
     stopTimer(); controller?.abort(); const own = ++generation, abort = new AbortController(); controller = abort;
@@ -68,6 +72,16 @@ export function mountPcStatus(host, {fetchImpl = globalThis.fetch?.bind(globalTh
         const info = pcMetricText(key, data.metrics?.[key]);
         row.article.dataset.state = info.state; row.value.textContent = info.text; row.note.textContent = info.note;
       }
+      const cpu = data.metrics?.cpu, memory = data.metrics?.memory, disk = data.metrics?.disk;
+      const cpuInfo = pcMetricText('cpu', cpu), memoryInfo = pcMetricText('memory', memory), diskInfo = pcMetricText('disk', disk);
+      reportMeasurement({
+        status: 'ok', measuredAt: new Date(measured).toISOString(),
+        cpuPercent: cpuInfo.state === 'measured' ? cpu.usagePercent : null,
+        memoryUsedBytes: memoryInfo.state === 'measured' ? memory.usedBytes : null,
+        memoryTotalBytes: memoryInfo.state === 'measured' ? memory.totalBytes : null,
+        diskFreeBytes: diskInfo.state === 'measured' ? disk.freeBytes : null,
+        diskTotalBytes: diskInfo.state === 'measured' ? disk.totalBytes : null,
+      });
       status.textContent = `이 PC 마지막 실측 · ${new Date(measured).toLocaleString('ko-KR')} · 보안 서버 연결 상태와 별도`;
     } catch {
       if (disposed || own !== generation) return;
@@ -88,3 +102,229 @@ export function mountPcStatus(host, {fetchImpl = globalThis.fetch?.bind(globalTh
   win.addEventListener('pagehide', dispose, {once: true});
   return {read, dispose};
 }
+
+
+const SECURITY_DASHBOARD_SVG_NS = 'http://www.w3.org/2000/svg';
+const securityDashboardNumber = value => typeof value === 'number' && Number.isFinite(value);
+const securityDashboardTime = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
+
+export function mountSecurityDashboard(host) {
+  const doc = host.ownerDocument;
+  const make = (tag, text = '', className = '') => {
+    const node = doc.createElement(tag);
+    if (text !== '') node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  };
+  const svg = (tag, attrs = {}) => {
+    const node = doc.createElementNS(SECURITY_DASHBOARD_SVG_NS, tag);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+    return node;
+  };
+  const bytes = value => (value / 1024 ** 3).toFixed(1) + ' GB';
+  const time = value => securityDashboardTime(value) ? new Date(value).toLocaleString('ko-KR') : '시각 확인 불가';
+
+  const root = make('div', '', 'dashboard');
+  const heading = make('div', '', 'dashboard-header');
+  heading.append(make('h2', '통합 보안 관제'));
+  heading.append(make('p', '실제 PC 실측값과 보안 기록의 출처를 구분해 표시합니다.', 'muted'));
+  const cards = make('div', '', 'dashboard-kpis');
+  const createCard = title => {
+    const box = make('article', '', 'dashboard-kpi');
+    const value = make('p', '측정 전', 'dashboard-kpi-value');
+    const note = make('p', '실제 PC 측정 전', 'dashboard-kpi-note');
+    box.append(make('h3', title), value, note);
+    cards.append(box);
+    return {box, value, note};
+  };
+  const cpu = createCard('CPU 사용률');
+  const memory = createCard('메모리 사용');
+  const disk = createCard('디스크 여유');
+  const engine = createCard('보안 엔진 연결');
+
+  const lower = make('div', '', 'dashboard-bottom');
+  const trend = make('section', '', 'dashboard-panel');
+  trend.append(make('h2', 'PC 자원 사용 추이'));
+  trend.append(make('p', '성공한 실제 PC 측정값만 그래프에 반영합니다.', 'dashboard-panel-note'));
+  const chart = svg('svg', {viewBox: '0 0 600 210', role: 'img', 'aria-label': 'CPU, 메모리, 디스크 사용률의 실제 측정 추이'});
+  const chartStatus = make('p', '아직 측정값이 없습니다. 아래의 「내 PC 확인」을 눌러 첫 측정을 진행하세요.', 'dashboard-chart-status');
+  trend.append(chart, chartStatus);
+
+  const records = make('section', '', 'dashboard-panel');
+  records.append(make('h2', '최근 보안 기록'));
+  const source = make('p', '원천 연결 확인 중', 'dashboard-panel-note');
+  const list = make('ul', '', 'dashboard-events');
+  records.append(source, list);
+  lower.append(trend, records);
+  root.append(heading, cards, lower);
+  host.replaceChildren(root);
+
+  let mode = 'unknown';
+  let events = {status: 'loading'};
+  let pc = {status: 'idle'};
+  const history = [];
+  const maxPoints = 24;
+
+  function renderCards() {
+    const measured = pc.status === 'ok';
+    const stamp = measured ? '실제 PC 실측 · ' + time(pc.measuredAt)
+      : pc.status === 'unavailable' ? '이번 조회 확인 불가' : '실제 PC 측정 전';
+
+    if (measured && securityDashboardNumber(pc.cpu) && pc.cpu >= 0 && pc.cpu <= 100) {
+      cpu.box.dataset.state = 'measured'; cpu.value.textContent = pc.cpu.toFixed(1) + '%'; cpu.note.textContent = stamp;
+    } else {
+      cpu.box.dataset.state = 'unavailable';
+      cpu.value.textContent = measured || pc.status === 'unavailable' ? '확인 불가' : '측정 전';
+      cpu.note.textContent = measured ? '이번 측정에서 CPU 값을 확인하지 못했습니다.' : stamp;
+    }
+
+    const memoryOk = measured && securityDashboardNumber(pc.memoryUsed) && securityDashboardNumber(pc.memoryTotal)
+      && pc.memoryTotal > 0 && pc.memoryUsed >= 0 && pc.memoryUsed <= pc.memoryTotal;
+    if (memoryOk) {
+      memory.box.dataset.state = 'measured';
+      memory.value.textContent = bytes(pc.memoryUsed) + ' / ' + bytes(pc.memoryTotal);
+      memory.note.textContent = (pc.memoryUsed / pc.memoryTotal * 100).toFixed(1) + '% 사용 · ' + stamp;
+    } else {
+      memory.box.dataset.state = 'unavailable';
+      memory.value.textContent = measured || pc.status === 'unavailable' ? '확인 불가' : '측정 전';
+      memory.note.textContent = measured ? '이번 측정에서 메모리 값을 확인하지 못했습니다.' : stamp;
+    }
+
+    const diskOk = measured && securityDashboardNumber(pc.diskFree) && securityDashboardNumber(pc.diskTotal)
+      && pc.diskTotal > 0 && pc.diskFree >= 0 && pc.diskFree <= pc.diskTotal;
+    if (diskOk) {
+      disk.box.dataset.state = 'measured';
+      disk.value.textContent = bytes(pc.diskFree) + ' 여유';
+      disk.note.textContent = ((pc.diskTotal - pc.diskFree) / pc.diskTotal * 100).toFixed(1) + '% 사용 · ' + stamp;
+    } else {
+      disk.box.dataset.state = 'unavailable';
+      disk.value.textContent = measured || pc.status === 'unavailable' ? '확인 불가' : '측정 전';
+      disk.note.textContent = measured ? '이번 측정에서 디스크 값을 확인하지 못했습니다.' : stamp;
+    }
+
+    const labels = {
+      connected: ['연결됨', 'connected', '연결 엔진에서 상태 확인'],
+      demo: ['예제 모드', 'demo', '예시 데이터 · 실제 보안 엔진 연결 아님'],
+      disconnected: ['연결 없음', 'disconnected', '실제 엔진 연결 없음'],
+      unknown: ['확인 불가', 'unknown', '연결 상태 확인 불가']
+    };
+    const current = labels[mode] || labels.unknown;
+    engine.box.dataset.state = current[1];
+    engine.value.textContent = current[0];
+    engine.note.textContent = current[2];
+  }
+
+  function renderChart() {
+    chart.replaceChildren();
+    const left = 42, right = 586, top = 14, bottom = 170;
+    for (const tick of [0, 25, 50, 75, 100]) {
+      const y = bottom - tick / 100 * (bottom - top);
+      chart.append(svg('line', {x1: left, y1: y, x2: right, y2: y, class: 'dashboard-chart-grid'}));
+      const label = svg('text', {x: 5, y: y + 4, class: 'dashboard-chart-axis'});
+      label.textContent = tick + '%';
+      chart.append(label);
+    }
+    const series = [
+      ['cpu', 'dashboard-series-cpu'],
+      ['memory', 'dashboard-series-memory'],
+      ['disk', 'dashboard-series-disk']
+    ];
+    for (const [key, className] of series) {
+      let segment = [];
+      const flush = () => {
+        if (!segment.length) return;
+        const path = segment.map((point, index) =>
+          (index === 0 ? 'M ' : 'L ') + point.x.toFixed(1) + ' ' + point.y.toFixed(1)
+        ).join(' ');
+        chart.append(svg('path', {d: path, class: 'dashboard-series ' + className}));
+        segment = [];
+      };
+      history.forEach((sample, index) => {
+        const value = sample[key];
+        if (!securityDashboardNumber(value) || value < 0 || value > 100) { flush(); return; }
+        const x = history.length === 1 ? (left + right) / 2 : left + index / (history.length - 1) * (right - left);
+        const y = bottom - value / 100 * (bottom - top);
+        segment.push({x, y});
+      });
+      flush();
+    }
+    chartStatus.textContent = history.length
+      ? '실제 측정 ' + history.length + '회 · 최근 ' + time(history[history.length - 1].at) + ' · 새로고침 전까지 임시 유지'
+      : '아직 측정값이 없습니다. 「내 PC 확인」으로 실제 측정을 시작하세요.';
+  }
+
+  function renderRecords() {
+    list.replaceChildren();
+    source.textContent = mode === 'demo' ? '예시 사건 · 실제 XDR 기록이 아닙니다.'
+      : mode === 'connected' ? '연결된 원천에서 반환한 본인 범위 기록'
+      : '실제 보안 기록 원천 연결 없음';
+
+    if (mode !== 'connected' && mode !== 'demo') {
+      list.append(make('li', '실제 엔진이 연결되지 않아 원천 보안 기록을 확인하지 않았습니다.', 'dashboard-empty'));
+      return;
+    }
+    if (events.status === 'loading') {
+      list.append(make('li', '보안 기록을 불러오는 중입니다.', 'dashboard-empty'));
+      return;
+    }
+    if (events.status !== 'ok' || !Array.isArray(events.data)) {
+      list.append(make('li', '보안 기록을 확인하지 못했습니다. 기록이 없거나 안전하다는 뜻이 아닙니다.', 'dashboard-empty'));
+      return;
+    }
+    const rows = events.data.slice()
+      .filter(row => row && typeof row.id === 'string' && securityDashboardTime(row.at) && typeof row.summary === 'string')
+      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 5);
+    if (!rows.length) {
+      list.append(make('li', mode === 'demo' ? '표시할 예시 사건이 없습니다.' : '원천에서 반환한 보안 기록이 없습니다.', 'dashboard-empty'));
+      return;
+    }
+    for (const row of rows) {
+      const item = make('li', '', 'dashboard-event');
+      const kind = row.kind === 'xdr' ? 'XDR 사건' : row.kind === 'access' ? '접속 기록' : '기록';
+      item.append(make('span', kind, 'dashboard-event-kind'));
+      item.append(make('time', time(row.at), 'dashboard-event-time'));
+      item.append(make('p', row.summary.length > 180 ? row.summary.slice(0, 177) + '…' : row.summary, 'dashboard-event-summary'));
+      list.append(item);
+    }
+  }
+
+  const render = () => { renderCards(); renderChart(); renderRecords(); };
+  return {
+    update({mode: nextMode = 'unknown', events: nextEvents = {status: 'loading'}} = {}) {
+      mode = ['connected', 'demo', 'disconnected', 'unknown'].includes(nextMode) ? nextMode : 'unknown';
+      events = nextEvents && typeof nextEvents === 'object' ? nextEvents : {status: 'error'};
+      render();
+    },
+    setPcMeasurement(result) {
+      if (!result || result.status !== 'ok' || !securityDashboardTime(result.measuredAt)) {
+        pc = {status: 'unavailable'};
+        render();
+        return;
+      }
+      const cpuValue = securityDashboardNumber(result.cpuPercent) && result.cpuPercent >= 0 && result.cpuPercent <= 100 ? result.cpuPercent : null;
+      const memoryOk = securityDashboardNumber(result.memoryUsedBytes) && securityDashboardNumber(result.memoryTotalBytes)
+        && result.memoryTotalBytes > 0 && result.memoryUsedBytes >= 0 && result.memoryUsedBytes <= result.memoryTotalBytes;
+      const diskOk = securityDashboardNumber(result.diskFreeBytes) && securityDashboardNumber(result.diskTotalBytes)
+        && result.diskTotalBytes > 0 && result.diskFreeBytes >= 0 && result.diskFreeBytes <= result.diskTotalBytes;
+      pc = {
+        status: 'ok', measuredAt: result.measuredAt, cpu: cpuValue,
+        memoryUsed: memoryOk ? result.memoryUsedBytes : null,
+        memoryTotal: memoryOk ? result.memoryTotalBytes : null,
+        diskFree: diskOk ? result.diskFreeBytes : null,
+        diskTotal: diskOk ? result.diskTotalBytes : null
+      };
+      const sample = {
+        at: pc.measuredAt,
+        cpu: pc.cpu,
+        memory: memoryOk ? pc.memoryUsed / pc.memoryTotal * 100 : null,
+        disk: diskOk ? (pc.diskTotal - pc.diskFree) / pc.diskTotal * 100 : null
+      };
+      if ([sample.cpu, sample.memory, sample.disk].some(securityDashboardNumber)) {
+        history.push(sample);
+        if (history.length > maxPoints) history.shift();
+      }
+      render();
+    }
+  };
+}
+

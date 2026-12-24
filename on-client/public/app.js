@@ -2,7 +2,7 @@
 // 모든 외부·서버 문자열은 textContent로만 표시한다. innerHTML/insertAdjacentHTML 사용 금지.
 // 기존 연결의 자동 재시도 없음. 로컬 PC 조회의 주기적 확인은 학생이 직접 선택한다.
 import { normalizeScan, createVulnerabilitiesView } from '/vulnerabilities-view.mjs';
-import {mountPcStatus} from '/pc-status-view.mjs';
+import {mountPcStatus, mountSecurityDashboard} from '/pc-status-view.mjs';
 
 const STUDENT_MODULE = '/student/extension.mjs';
 const STUDENT_PENDING = '학생 구현 대기';
@@ -73,6 +73,7 @@ let accessController = null;
 let vulnerabilitiesController = null;
 let vulnerabilitiesGeneration = 0;
 let vulnerabilitiesView = null;
+let dashboardView = null;
 const explainControllers = new Map();
 
 const explainSlots = new Map();
@@ -447,6 +448,7 @@ function renderMode() {
   badge.textContent = local ? '내 PC 점검 모드' : hold ? '실행 형태 확인 중…' : MODE_LABELS[mode];
   $('checked-at').textContent = state.checkedAt ? `확인 시각 ${formatTime(state.checkedAt)}` : '';
   renderLocalPcMode(local, hold);
+  dashboardView?.update({ mode, events: state.events });
   renderStudent('status');
 }
 
@@ -1481,8 +1483,10 @@ async function loadAll() {
 }
 
 function init() {
+  const dashboardHost = document.getElementById('dashboard');
+  if (dashboardHost) dashboardView = mountSecurityDashboard(dashboardHost);
   const pcHost = document.getElementById('pc-status');
-  if (pcHost) mountPcStatus(pcHost);
+  if (pcHost) mountPcStatus(pcHost, { onMeasurement: measurement => dashboardView?.setPcMeasurement(measurement) });
   setupNav();
   $('refresh').addEventListener('click', () => loadAll());
   $('diag-load').addEventListener('click', () => loadDiagnostics());
