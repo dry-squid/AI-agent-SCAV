@@ -146,9 +146,16 @@ export function mountSecurityDashboard(host) {
   const trend = make('section', '', 'dashboard-panel');
   trend.append(make('h2', 'PC 자원 사용 추이'));
   trend.append(make('p', '성공한 실제 PC 측정값만 그래프에 반영합니다.', 'dashboard-panel-note'));
+  const legend = make('div', '', 'dashboard-legend');
+  for (const [key, label] of [['cpu', 'CPU'], ['memory', '메모리'], ['disk', '디스크 사용률']]) {
+    const item = make('span', '', 'dashboard-legend-item');
+    item.append(make('span', '', 'dashboard-legend-dot dashboard-legend-' + key));
+    item.append(doc.createTextNode(label));
+    legend.append(item);
+  }
   const chart = svg('svg', {viewBox: '0 0 600 210', role: 'img', 'aria-label': 'CPU, 메모리, 디스크 사용률의 실제 측정 추이'});
   const chartStatus = make('p', '아직 측정값이 없습니다. 아래의 「내 PC 확인」을 눌러 첫 측정을 진행하세요.', 'dashboard-chart-status');
-  trend.append(chart, chartStatus);
+  trend.append(legend, chart, chartStatus);
 
   const records = make('section', '', 'dashboard-panel');
   records.append(make('h2', '최근 보안 기록'));
@@ -245,8 +252,19 @@ export function mountSecurityDashboard(host) {
         const x = history.length === 1 ? (left + right) / 2 : left + index / (history.length - 1) * (right - left);
         const y = bottom - value / 100 * (bottom - top);
         segment.push({x, y});
+        chart.append(svg('circle', {cx: x, cy: y, r: 3.2, class: 'dashboard-dot-' + key}));
       });
       flush();
+    }
+    if (history.length) {
+      const first = svg('text', {x: left, y: 202, class: 'dashboard-chart-axis'});
+      first.textContent = new Date(history[0].at).toLocaleTimeString('ko-KR', {hour: '2-digit', minute: '2-digit'});
+      chart.append(first);
+      if (history.length > 1) {
+        const last = svg('text', {x: right, y: 202, 'text-anchor': 'end', class: 'dashboard-chart-axis'});
+        last.textContent = new Date(history[history.length - 1].at).toLocaleTimeString('ko-KR', {hour: '2-digit', minute: '2-digit'});
+        chart.append(last);
+      }
     }
     chartStatus.textContent = history.length
       ? '실제 측정 ' + history.length + '회 · 최근 ' + time(history[history.length - 1].at) + ' · 새로고침 전까지 임시 유지'

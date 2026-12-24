@@ -303,3 +303,11 @@ main:focus { outline: none; }
 @media (max-width: 860px) { .dashboard-bottom { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { .dashboard-kpis { grid-template-columns: minmax(0, 1fr); } .dashboard-kpi, .dashboard-panel { padding: 12px; } }
 
+
+.dashboard-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 2px 0 8px; color: var(--muted); font-size: .8rem; }
+.dashboard-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.dashboard-legend-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+.dashboard-legend-cpu, .dashboard-dot-cpu { background: #2357c6; fill: #2357c6; }
+.dashboard-legend-memory, .dashboard-dot-memory { background: #6b3fb3; fill: #6b3fb3; }
+.dashboard-legend-disk, .dashboard-dot-disk { background: #b06a00; fill: #b06a00; }
+
