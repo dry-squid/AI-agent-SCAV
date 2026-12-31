@@ -17,7 +17,7 @@ const eventLog = (warningCount, errorCount) => ({
 test('CPU usage is calculated from two actual samples', () => {
   const before = [{times: {user: 10, nice: 0, sys: 5, idle: 80, irq: 0}}];
   const after = [{times: {user: 20, nice: 0, sys: 10, idle: 85, irq: 0}}];
-  assert.deepEqual(cpuUsage(before, after), {state: 'ok', usagePercent: 50});
+  assert.deepEqual(cpuUsage(before, after), {state: 'ok', usagePercent: 75});
 });
 
 test('invalid CPU sample is not represented as a normal value', () => {
