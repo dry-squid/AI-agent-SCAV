@@ -131,6 +131,6 @@ test('non-Windows platform reports Windows-only items as unsupported, not health
 
 test('Windows command contains read-only queries and no mutation or elevation commands', () => {
   assert.match(PC_STATUS_WINDOWS_READ_COMMAND, /Get-NetFirewallProfile/);
-  assert.match(PC_STATUS_WINDOWS_READ_COMMAND, /Get-WinEvent/);
-  assert.doesNotMatch(PC_STATUS_WINDOWS_READ_COMMAND, /Set-NetFirewallProfile|New-NetFirewallRule|Set-NetFirewallRule|Remove-NetFirewallRule|Clear-EventLog|wevtutil\\s+cl|Start-Process.*RunAs/i);
+  assert.match(PC_STATUS_WINDOWS_READ_COMMAND, /Get-WinEvent/);\n  assert.match(PC_STATUS_WINDOWS_READ_COMMAND, /-MaxEvents 5001/);\n  assert.doesNotMatch(PC_STATUS_WINDOWS_READ_COMMAND, /\\$using:/);
+  assert.doesNotMatch(PC_STATUS_WINDOWS_READ_COMMAND, /Set-NetFirewallProfile|New-NetFirewallRule|Set-NetFirewallRule|Remove-NetFirewallRule|Clear-EventLog|wevtutil\s+cl|Start-Process.*RunAs/i);
 });
