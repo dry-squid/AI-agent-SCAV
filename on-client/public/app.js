@@ -412,6 +412,30 @@ function currentMode() {
   }
   return modes.size === 1 ? [...modes][0] : 'unknown';
 }
+// SDP 연결은 설정 존재가 아니라 실제 서버가 반환한 본인 identity 응답으로만 확인한다.
+// PC 로컬 조회(/api/pc/status)의 성공은 이 상태 판정에 사용하지 않는다.
+function sdpConnectionStatus() {
+  const identity = state.me;
+  if (identity?.status === 'ok' && identity.meta?.mode === 'connected' && identity.meta?.checkedAt) {
+    return { status: 'connected', checkedAt: identity.meta.checkedAt, reason: '실제 SDP identity 응답 확인' };
+  }
+  const keys = ['me', 'apps', 'events', 'devices', 'sessions'];
+  const resources = keys.map(key => state[key]);
+  const settled = resources.every(resource => resource.status === 'ok' || resource.status === 'error');
+  if (!settled) return { status: 'checking', reason: 'SDP 응답을 기다리는 중입니다.' };
+  const modes = new Set(resources.map(resource => resource.meta?.mode || 'unknown'));
+  const checkedAt = identity?.meta?.checkedAt || null;
+  if (modes.size === 1 && modes.has('disconnected')) {
+    return { status: 'disconnected', checkedAt, reason: 'SDP 서버 연결이 구성되지 않았습니다.' };
+  }
+  if (modes.size === 1 && modes.has('demo')) {
+    return { status: 'demo', checkedAt, reason: '예제 모드이며 실제 SDP 서버에 연결되지 않았습니다.' };
+  }
+  if (resources.every(resource => resource.status === 'error' && resource.error?.code === 'ENGINE_NOT_CONNECTED')) {
+    return { status: 'disconnected', checkedAt, reason: 'SDP 엔진에서 실제 연결 응답을 받지 못했습니다.' };
+  }
+  return { status: 'unknown', checkedAt, reason: '실제 SDP 응답을 확인하지 못했습니다. 연결 여부를 단정할 수 없습니다.' };
+}
 
 // PC 전용 실행 표시. 현재 세대의 기본 조회 5개 응답이 모두 같은 hint(disconnected · local-pc)를 담았을 때만 확정한다.
 // 하나라도 불러오는 중·통신 실패·형식 불일치·hint 없음이면 추정하지 않는다(그 meta 에는 uiMode 가 남지 않는다).
@@ -448,7 +472,7 @@ function renderMode() {
   badge.textContent = local ? '내 PC 점검 모드' : hold ? '실행 형태 확인 중…' : MODE_LABELS[mode];
   $('checked-at').textContent = state.checkedAt ? `확인 시각 ${formatTime(state.checkedAt)}` : '';
   renderLocalPcMode(local, hold);
-  dashboardView?.update({ mode, events: state.events });
+  dashboardView?.update({ mode, events: state.events, sdpConnection: sdpConnectionStatus() });
   renderStudent('status');
 }
 

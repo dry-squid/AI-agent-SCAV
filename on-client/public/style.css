@@ -311,3 +311,9 @@ main:focus { outline: none; }
 .dashboard-legend-memory, .dashboard-dot-memory { background: #6b3fb3; fill: #6b3fb3; }
 .dashboard-legend-disk, .dashboard-dot-disk { background: #b06a00; fill: #b06a00; }
 
+
+
+/* 실제 PC 상세 조회: 네트워크 인터페이스·이벤트 로그별 줄바꿈과 부분 조회 상태 */
+#pc-status .pc-metric .muted { white-space: pre-line; overflow-wrap: anywhere; }
+#pc-status .pc-metric[data-state="partial"] { border-color: var(--challenge); }
+.dashboard-kpi[data-state="demo"] { border-top: 3px solid var(--challenge); }

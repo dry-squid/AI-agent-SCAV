@@ -365,3 +365,58 @@ flowchart TD
 - [학생 구현 계약](IMPLEMENTATION_CONTRACT.md)
 - [단계별 학습 안내](STUDENT_PROMPTS.md)
 - [프로젝트 README](../README.md)
+
+
+## 9. 로컬 PC 네트워크·방화벽·Windows 기록 조회
+
+이 영역은 제공 코드의 읽기 전용 PC 조회 기능입니다. PC 조회 성공과 SDP 연결 성공은 서로 다른 사실이며, CPU·메모리·디스크·네트워크·방화벽·Windows 기록을 읽었다고 SDP 서버에 연결된 것은 아닙니다.
+
+### 9.1 조회 범위
+
+| 항목 | 읽는 방법 | 표시 기준 |
+| --- | --- | --- |
+| 네트워크 | Node.js `os.networkInterfaces()` | 비내부 인터페이스 이름, IPv4/IPv6 주소, 넷마스크/CIDR. MAC 주소는 표시하지 않음 |
+| 방화벽 | PowerShell `Get-NetFirewallProfile` | Domain·Private·Public 프로필의 읽기 결과만 표시 |
+| System 기록 | PowerShell `Get-WinEvent` | 최근 24시간 Level 2(오류)·Level 3(경고) 집계 |
+| Application 기록 | PowerShell `Get-WinEvent` | 최근 24시간 Level 2(오류)·Level 3(경고) 집계 |
+
+Windows 기록은 로그별 최대 5,000개 표본을 집계합니다. 표본 상한을 넘으면 일부 집계로 표시합니다. System과 Application 중 한쪽 읽기가 실패해도 다른 쪽의 성공 결과는 유지하고, 실패한 로그만 `확인 불가`와 사유로 표시합니다.
+
+**경고·오류 건수는 침해 또는 공격 탐지 결과가 아닙니다.** Windows 이벤트 로그의 일반 경고·오류 집계이며 보안 사고·공격·침투 판정으로 해석하면 안 됩니다.
+
+### 9.2 권한과 안전 제한
+
+- 앱은 일반 사용자 권한으로 실행합니다. 관리자 권한 상승이나 `RunAs` 실행을 사용하지 않습니다.
+- 방화벽은 `Get-NetFirewallProfile`로 읽기만 합니다. `Set-NetFirewallProfile`, 규칙 추가·삭제 등 설정 변경을 하지 않습니다.
+- Windows 기록은 `Get-WinEvent`로 읽기만 합니다. 로그 삭제·초기화·변경을 하지 않습니다.
+- 읽기 권한이 부족하면 해당 항목을 `확인 불가 · 읽기 권한 없음`으로 표시합니다. 관리자 권한으로 재실행하지 않습니다.
+- 네트워크 주소는 로컬 PC 화면에서만 표시하며 원격 전송이나 AI 입력에 추가하지 않습니다.
+- 공격·침투를 흉내 내는 시험은 수행하지 않습니다. 자동 검증은 합성 입력을 사용하는 단위 테스트만 수행합니다.
+
+### 9.3 측정 시각과 단위
+
+- CPU는 `%`, 메모리·디스크는 `GiB`, 네트워크 주소는 IPv4/IPv6 주소와 CIDR, 이벤트는 `건`으로 표시합니다.
+- PC 지표마다 조회 완료 시각을 표시합니다. 이벤트에는 최근 24시간의 조회 시작·종료 시각도 표시합니다.
+- 상단 대시보드의 직전 측정 비교는 실제 성공한 PC 실측값만 사용합니다. CPU는 퍼센트포인트(%p), 메모리 사용량과 디스크 여유 공간은 GiB 차이로 표시합니다.
+- 첫 측정에는 `직전 측정 없음`, 현재 또는 이전 값이 확인되지 않으면 `비교 불가`를 표시합니다.
+- 변화량 비교와 그래프 이력은 브라우저 실행 중 최근 성공 측정 최대 24개를 메모리에 보관합니다. 새로고침 후에는 초기화됩니다.
+- 예제 모드의 보안 기록에는 예제 데이터 표시를 붙입니다. 예제값은 실제 PC 측정값으로 사용하지 않습니다.
+
+### 9.4 SDP 상태 구분
+
+SDP 카드의 `연결됨`은 `/api/me`에서 실제 연결 엔진의 성공한 identity 응답을 받은 경우에만 표시합니다. 연결이 구성되지 않았으면 `SDP 미연결`, 예제 모드는 `SDP 미연결 · 예제 모드`, 응답을 검증할 수 없으면 `확인 불가`로 표시합니다. 이 상태는 로컬 PC 조회 결과와 독립적입니다.
+
+### 9.5 재현 및 확인 순서
+
+앱 폴더(`on-client`)에서 다음을 실행합니다.
+
+```powershell
+node --check src/pc-status.mjs
+node --check src/server.mjs
+node --check public/app.js
+node --check public/pc-status-view.mjs
+node --test tools/pc-status.test.mjs
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\start-alekov.ps1
+```
+
+브라우저에서 `http://127.0.0.1:5189/`을 열고 `내 PC 확인`을 누릅니다. 네트워크 → 방화벽 → System → Application → 각 항목의 조회 시각·단위·실패 사유 → SDP 연결 카드 순서로 확인합니다. 같은 버튼을 다시 눌러 직전 측정 변화량이 실제 두 측정값을 비교하는지 확인합니다. 이 과정에서 관리자 권한 요청이나 공격 모의는 하지 않습니다.
