@@ -17,7 +17,7 @@ const reasonText = reason => REASONS[reason] ?? '이번 조회에서 값을 확�
 
 export function pcMetricText(key, metric) {
   if ((!metric || metric.state !== 'ok') && !(key === 'events' && metric?.logs)) {
-    return {text: '확인 불가', note: reasonText(metric?.reason), state: 'unavailable', measuredAt: metric?.measuredAt};
+    return {text: '확인 불가', note: reasonText(metric?.reason) + (metric?.measuredAt ? '\\n조회 시각: ' + dateText(metric.measuredAt) : ''), state: 'unavailable', measuredAt: metric?.measuredAt};
   }
   let text = '', note = '', state = metric.state === 'partial' ? 'partial' : 'measured';
   if (key === 'cpu' && percent(metric.usagePercent)) {
