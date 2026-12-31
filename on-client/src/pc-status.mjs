@@ -33,7 +33,7 @@ export const PC_STATUS_WINDOWS_READ_COMMAND = [
   "$logs = @{}",
   "foreach ($log in @('System','Application')) {",
   "  try {",
-  "    $items = @(Get-WinEvent -FilterHashtable @{ LogName = $log; StartTime = $since; EndTime = $until; Level = @(2,3) } -MaxEvents ($using:SAMPLE_LIMIT + 1) -ErrorAction Stop)",
+  "    $items = @(Get-WinEvent -FilterHashtable @{ LogName = $log; StartTime = $since; EndTime = $until; Level = @(2,3) } -MaxEvents 5001 -ErrorAction Stop)",
   "  } catch {",
   "    if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') { $items = @() }",
   "    else { $logs[$log] = @{ state = 'unavailable'; reason = (Read-FailureReason $_) }; continue }",
@@ -51,7 +51,7 @@ export const PC_STATUS_WINDOWS_READ_COMMAND = [
 const missing = reason => ({state: 'unavailable', reason: VALID_REASONS.has(reason) ? reason : 'query_failed'});
 const finite = n => typeof n === 'number' && Number.isFinite(n) && n >= 0;
 const count = n => Number.isSafeInteger(n) && n >= 0;
-const iso = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) && /(?:Z|[+-]\\d{2}:\\d{2})$/.test(value);
+const iso = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) && /(?:Z|[+-]\d{2}:\d{2})$/.test(value);
 const cpuTimes = cpus => {
   if (!Array.isArray(cpus) || !cpus.length) return null;
   let idle = 0, total = 0;
